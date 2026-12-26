@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DL Sun Analysis</title>
+<link rel="icon" href="static/logo-dl.png">
+<link rel="stylesheet" href="static/style.css">
+<style>
+/* style.css is the DL tools' shared theme, copied unchanged from DL-TerrainMapper. Below: only the layout of the
+   parts this tool has. Two token overrides, as in DL-TerrainMapper: a white stage and a 14 px root. */
+:root { --stage: #ffffff; font-size: 14px; }
+body { height: 100vh; overflow: hidden; }
+
+/* the menu is a floating window over the ground (the DL tools' convention) */
+#sidebar {
+  position: absolute; left: 12px; top: 12px; z-index: 4; width: 292px; min-width: 292px;
+  height: auto; max-height: calc(100% - 24px); padding: 13px; gap: 12px; overflow: auto;
+  border: 1px solid var(--line); border-radius: 5px; background: rgba(255,255,255,.94);
+  box-shadow: 0 2px 10px rgba(0,0,0,.10);
+}
+#sidebar.min { display: none; }
+#sidebar header { cursor: grab; user-select: none; touch-action: none; }
+#sidebar.dragging header { cursor: grabbing; }
+#logo-link { line-height: 0; }
+#logo { width: 26px; height: 26px; }
+#sidebar header h1 { font-size: 1.02rem; }
+#title-link { color: inherit; text-decoration: none; }
+#title-link:hover, #title-link:focus { text-decoration: underline; }
+#sidebar .sub { font-size: .72rem; color: var(--ink-soft); }
+#sidebar footer { padding-top: 9px; font-size: .7rem; }
+/* the folding panels, as in DL-TerrainMapper and DL-TerrainTime; a closed panel says what it holds */
+details.panel { display: block; }
+details.panel > summary { display: flex; align-items: center; gap: 9px; cursor: pointer; list-style: none; user-select: none; padding: 4px 0; }
+details.panel > summary::-webkit-details-marker { display: none; }
+details.panel > summary > svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2;
+                                stroke-linecap: round; stroke-linejoin: round; color: var(--ink-soft); }
+details.panel > summary > h2 { flex: 1; min-width: 0; white-space: nowrap; }
+details.panel > summary::after { content: "\25BE"; font-size: .72rem; color: var(--ink-soft); transition: transform .12s ease; transform: rotate(-90deg); }
+details.panel[open] > summary::after { transform: none; }
+details.panel > summary:hover > * , details.panel > summary:hover::after { color: var(--ink); }
+details.panel + details.panel { border-top: 1px solid var(--line); padding-top: 9px; }
+details.panel[open] .sec-badge { display: none; }
+.sec-badge { font-size: .7rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56%; }
+.sec-body { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.row .field { flex: 1; min-width: 0; }
+#unitRow[hidden], #airRow[hidden], #calmRow[hidden], #feelRow[hidden], #windRow .field[hidden] { display: none; }
+#skyRow:not([hidden]), #windRow:not([hidden]) { display: flex; flex-direction: column; gap: 5px; }
+.row button[data-unit] { flex: 1; }
+.row input, .field select { width: 100%; font: inherit; font-size: .82rem; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); }
+#objectControls { display: flex; flex-direction: column; gap: 7px; }
+#objectControls[hidden] { display: none; }
+#objectList, #areaList { display: flex; flex-direction: column; gap: 4px; }
+#objectList div, #areaList div { display: flex; gap: 4px; align-items: center; }
+#areaList i, .kindkey i { flex: none; width: 14px; height: 14px; border: 1px solid var(--line); }
+#areaList select { flex: 1; min-width: 0; font: inherit; font-size: .78rem; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); }
+#areaList button { font-size: .78rem; padding: 3px 8px; }
+#kinds { display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow: auto; font-size: .78rem; color: var(--ink-soft); }
+#kinds div { display: flex; gap: 5px; align-items: center; }
+#kinds div span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#kinds select, #kinds input { font: inherit; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); }
+#kinds select { width: 128px; } #kinds input { width: 52px; }
+#leafRow[hidden] { display: none; }
+#objectList button { font-size: .78rem; padding: 3px 8px; }
+#objectList button:first-child { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modes button { flex: 1 1 45%; }
+.legend { display: flex; align-items: center; gap: 6px; font-size: .74rem; color: var(--ink-soft); flex-wrap: wrap; }
+.legend span { display: flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 10px; border: 1px solid var(--line); display: inline-block; }
+.legend i.bar { flex: 1; min-width: 90px; }
+#status { min-height: 1.4em; }
+#status.warn { color: #a3005f; }
+
+/* the ground above, the year below */
+#viewport { position: absolute; inset: 0; }
+#map, #map3d { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 196px); cursor: crosshair; }
+#map { touch-action: none; }
+#map3d { cursor: grab; touch-action: none; }
+#viewsw .sep { width: 8px; }
+#viewsw button { min-width: 30px; }
+#map[hidden], #map3d[hidden] { display: none; }
+#viewsw { position: absolute; right: 16px; top: 12px; z-index: 3; display: flex; gap: 6px; }
+#band { position: absolute; left: 0; right: 0; bottom: 0; height: 196px; border-top: 1px solid var(--line);
+        background: var(--panel); padding: 8px 150px 6px 360px; display: flex; flex-direction: column; gap: 4px; }
+.wide #band { padding-left: 60px; }                 /* the menu is folded or moved away */
+#readout { padding-right: 60px; font-size: .86rem; font-variant-numeric: tabular-nums; min-height: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#readout b { font-family: var(--font-head); font-weight: 700; }
+#calwrap { flex: 1; min-height: 0; position: relative; }
+#cal { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; outline-offset: 2px; touch-action: none; }
+#calwrap span { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); font-size: .72rem; color: var(--ink-soft); }
+#now { position: absolute; right: 150px; top: 5px; padding: 2px 10px; font-size: .78rem; }
+#months { display: grid; grid-template-columns: repeat(12, 1fr); font-size: .72rem; color: var(--ink-soft); }
+/* the map to choose a place on */
+#chooser { position: absolute; inset: 0; z-index: 6; background: var(--stage); display: flex; flex-direction: column; }
+#chooser[hidden] { display: none; }
+#chooser .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#chooser .bar input { font: inherit; font-size: .86rem; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; width: 210px; background: var(--sheet); color: var(--ink); }
+#chooser .bar .meta { flex: 1; min-width: 170px; margin: 0; }
+#world { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; background: #eef1f2; }
+#world.drawing { cursor: crosshair; }
+#world img { position: absolute; max-width: none; }
+#world svg.space { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#world svg.space polygon { fill: rgba(200,100,30,.22); stroke: #c8641e; stroke-width: 2; }
+#world svg.space polyline { fill: none; stroke: #c8641e; stroke-width: 6; stroke-linecap: round; stroke-opacity: .8; }
+#world .frame { position: absolute; border: 2px solid #e0218a; background: rgba(224,33,138,.12); box-sizing: border-box; }
+#chooser .credit { position: absolute; right: 8px; bottom: 6px; z-index: 2; font-size: .7rem; padding: 2px 6px; background: rgba(255,255,255,.85); border-radius: 4px; }
+#brandmark { position: absolute; right: 16px; bottom: 12px; z-index: 3; display: flex; flex-direction: row-reverse;
+             align-items: center; gap: 6px; font-size: .78rem; color: var(--ink-soft); text-decoration: none; opacity: .75; }
+#brandmark:hover { opacity: 1; color: var(--ink); }
+#brandmark img { width: 1.15em; height: 1.15em; }
+@media (max-width: 760px) {
+  #band, .wide #band { padding: 8px 12px 30px 48px; }
+  #now { right: 12px; }
+  #sidebar { top: 50px; width: calc(100% - 24px); min-width: 0; max-height: calc(100% - 258px); }
+}
+</style>
+</head>
+<body>
+
+<aside id="sidebar">
+  <header title="Drag to move the menu">
+    <a id="logo-link" href="https://digital-landscapes.com" target="_blank" rel="noopener"><img id="logo" src="static/logo-dl.png" alt="Digital Landscapes"></a>
+    <div>
+      <h1><a id="title-link" href="https://digital-landscapes.com" target="_blank" rel="noopener">Sun Analysis</a></h1>
+      <div class="sub">Terrain &rarr; sun, shadow and sun hours</div>
+    </div>
+    <button class="toggle" id="explain" title="Show or hide how the tool works and where its methods come from">Explain</button>
+  </header>
+
+  <!-- panel icons: Feather (https://feathericons.com), MIT License, Copyright (c) 2013-2017 Cole Bemis -->
+  <details class="panel" id="p-terrain">
+    <summary><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><h2>Terrain</h2><span class="sec-badge" id="b-terrain"></span></summary>
+    <div class="sec-body">
+    <div class="row">
+      <button id="open">Open a terrain file</button>
+      <button id="sample">Load the sample</button>
+      <button id="choose" title="Draw a frame on a map: the tool fetches the ground, the houses and the trees">Choose a place on a map</button>
+    </div>
+    <input type="file" id="file" accept=".tif,.tiff" hidden>
+    <p class="meta" id="demInfo">No terrain loaded. A GeoTIFF in metres; it stays on this computer.</p>
+    <div class="row">
+      <label class="field"><span>Latitude</span><input type="number" id="lat" step="0.01" min="-89" max="89" value="47.2569"></label>
+      <label class="field"><span>Longitude</span><input type="number" id="lon" step="0.01" min="-180" max="180" value="11.4339"></label>
+      <label class="field" title="Hours ahead of universal time, without summer time. It follows the place; check it within a few kilometres of a border"><span>Clock</span><input type="number" id="tz" step="0.25" min="-12" max="14" value="1"></label>
+    </div>
+    <label class="check" title="Mountains outside the terrain hide the sun too"><input type="checkbox" id="useFar"> <span>Count the mountains around</span></label>
+    <p class="meta explain">Without them the sun can shine where a mountain outside the terrain hides it.</p>
+    <p class="meta" id="farNote">The heights come from the world's elevation tiles (Amazon); what goes out is which tiles, so about where the place is.</p>
+    <figure id="around" hidden>
+      <canvas id="aroundMap" width="560" height="560" aria-label="Map of the mountains around that count"></canvas>
+      <figcaption class="meta"><span class="explain">The land around that counts, out to 100 km, darker where higher; distances from the middle grow on a log scale. White in the middle: this terrain itself; white elsewhere: sea. Dots: the mountains that make the skyline of the chosen place. </span><span id="aroundNote"></span></figcaption>
+    </figure>
+    <p class="meta" id="status"></p>
+    </div>
+  </details>
+
+  <details class="panel" id="p-layers">
+    <summary><svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg><h2>Layers</h2><span class="sec-badge" id="b-layers"></span></summary>
+    <div class="sec-body">
+    <div id="layerList"></div>
+    <p class="meta explain">What is switched off is neither shown nor counted. The terrain is always there.</p>
+    <button id="runSun" title="Works out the sun of the year on the terrain and everything switched on">Work out the sun</button>
+    </div>
+  </details>
+
+  <details class="panel" id="p-objects">
+    <summary><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg><h2>Objects</h2><span class="sec-badge" id="b-objects">none</span></summary>
+    <div class="sec-body">
+    <div class="row">
+      <button id="addObjects">Add OBJ, STL or GLB</button>
+      <button id="sampleObjects">Load sample objects</button>
+    </div>
+    <input type="file" id="objectFile" accept=".obj,.stl,.glb" multiple hidden>
+    <p class="meta" id="objectInfo">Buildings, trees or other meshes, in metres. They cast shadows and receive sun themselves.</p>
+    <div id="objectControls" hidden>
+      <label class="check" title="Switch off to see the ground without them"><input type="checkbox" id="useObjects" checked> <span>Count the objects</span></label>
+      <div id="objectList"></div>
+      <div class="row">
+        <label class="field" title="Metres from the terrain's west edge to the object's middle"><span>East (m)</span><input type="number" id="oX" step="1"></label>
+        <label class="field" title="Metres from the terrain's north edge to the object's middle"><span>South (m)</span><input type="number" id="oZ" step="1"></label>
+        <label class="field" title="Height of the object's lowest point"><span>Height (m)</span><input type="number" id="oY" step="0.5"></label>
+      </div>
+      <div class="row">
+        <label class="field" title="Degrees, clockwise seen from above"><span>Turn (&deg;)</span><input type="number" id="oTurn" step="5"></label>
+        <label class="field" title="0.001 for a file drawn in millimetres"><span>Scale</span><input type="number" id="oScale" step="any" min="0"></label>
+        <label class="field" title="Change this if the object lies on its side"><span>Up in file</span><select id="oUp"><option>Z</option><option>Y</option></select></label>
+      </div>
+      <div id="kinds"></div>
+      <div class="row" id="leafRow" hidden>
+        <label class="field" title="The first month in which the trees that drop their leaves have them"><span>Leaves from</span><select id="leafFrom"><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4" selected>May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8">September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select></label>
+        <label class="field" title="The last month with leaves"><span>to the end of</span><select id="leafTo"><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4">May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8" selected>September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select></label>
+      </div>
+      <p class="meta" id="leafNote" hidden>Trees are speculative: 3 % of the direct sun gets through an average crown with leaves, 46 % through a bare one.</p>
+      <button id="placeObject" class="toggle" title="Then click the map or the 3D view: the object stands there, on the ground">Place it with a click</button>
+    </div>
+    </div>
+  </details>
+
+  <details class="panel" id="p-ground">
+    <summary><svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><h2>Ground</h2><span class="sec-badge" id="b-ground"></span></summary>
+    <div class="sec-body">
+    <label class="field" title="Everything that is not one of the areas below"><span>Open ground</span><select id="feelGround"></select></label>
+    <div id="areaList"></div>
+    <button id="drawArea" class="toggle" title="Click the corners in the plan; a double-click or Enter closes the area, Esc gives it up">Draw an area</button>
+    <div class="row">
+      <button id="saveAreas" title="A GeoJSON file in the terrain's map coordinates, which QGIS opens too">Save areas</button>
+      <button id="openAreas" title="Adds the areas of a GeoJSON file in the terrain's map coordinates">Open areas</button>
+    </div>
+    <input type="file" id="areaFile" accept=".geojson,.json" hidden>
+    <p class="meta explain">The ground counts in Comfort. This browser keeps the areas for this terrain; a file keeps them for good. Flat parts of an OBJ file can be ground too: choose it beside their name in Objects.</p>
+    <p class="meta" id="groundNote"></p>
+    </div>
+  </details>
+
+  <details class="panel" id="p-blender">
+    <summary><svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><h2>Blender</h2><span class="sec-badge" id="b-blender"></span></summary>
+    <div class="sec-body">
+    <div class="row">
+      <button id="toBlend" title="Runs Blender once in the background, without a window, to write the file">Save a .blend file</button>
+      <button id="toGLB" title="For a computer without Blender, or for other programs">Save a GLB file</button>
+    </div>
+    <button id="fromBlend" title="A .blend file runs Blender once in the background, without a window, to read it">Open from Blender</button>
+    <input type="file" id="blendFile" accept=".blend,.glb" hidden>
+    <p class="meta explain">Terrain, houses and trees go out as separate objects. Change them in Blender, save, and open the file here: it takes the place of what is there.</p>
+    <p class="meta" id="blendNote"></p>
+    </div>
+  </details>
+
+  <details class="panel" id="p-map" open>
+    <summary><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><h2>The map shows</h2><span class="sec-badge" id="b-map"></span></summary>
+    <div class="sec-body">
+    <div class="row modes">
+      <button class="toggle on" data-mode="now" title="Where the terrain's shadow falls at the chosen moment">Shadow now</button>
+      <button class="toggle" data-mode="day" title="How much of the chosen day's sun time each place gets">Sun that day</button>
+      <button class="toggle" data-mode="year" title="How much of the year's sun time each place gets">Sun in the year</button>
+      <button class="toggle" data-mode="sky" title="How much of the sky each place sees">Open sky</button>
+      <button class="toggle" data-mode="wind" title="How fast the air moves where people sit, beside open level ground">Wind</button>
+      <button class="toggle" data-mode="calm" title="Hours a day with sunshine and only weak wind, in the chosen month">Sun + shelter</button>
+      <button class="toggle" data-mode="feel" title="How warm a place feels: air, sun, sky, ground, wind and humidity together">Comfort</button>
+      <button class="toggle" data-mode="ground" title="What the ground is made of">Ground</button>
+    </div>
+    <div class="row" id="unitRow" hidden>
+      <button class="toggle on" data-unit="hours" title="How long the sun reaches each place, as a share of the time it is up">Hours</button>
+      <button class="toggle" data-unit="energy" title="How much energy sun and sky bring under a cloudless sky, with the angle they strike at">Energy</button>
+    </div>
+    <div id="skyRow" hidden>
+      <label class="field"><span>Sky</span><select id="sky"><option value="clear">cloudless</option><option value="clouds">average clouds of ten years</option></select></label>
+      <p class="meta" id="skyNote"></p>
+    </div>
+    <label class="field" id="airRow" title="Haze takes part of the sun's energy on its way" hidden><span>Air</span><select id="air"><option value="clean" selected>clean</option><option value="average">average, countryside</option><option value="hazy">hazy, city</option></select></label>
+    <label class="field" id="bounceRow" title="The light that ground, walls and slopes throw back, as a share of what they get, taking them as lit like open ground: too much in streets and on north walls. Comfort counts it in its own way" hidden><span>Thrown back</span><select id="bounce"><option value="0" selected>nothing</option><option value="0.2">20 %, usual ground</option><option value="0.8">80 %, fresh snow</option></select></label>
+    <div id="windRow" hidden>
+      <div class="row" id="feelRow" hidden>
+        <label class="field" title="The month and the hour are those set in the band below"><span>Show</span><select id="feelWhat"><option value="hour">how warm it feels, at this hour</option><option value="easy">comfortable hours, 8 to 20</option></select></label>
+      </div>
+      <div class="row">
+        <label class="field" title="One direction, or all eight weighted by how often and how hard they blow in the chosen month"><span>Wind from</span><select id="windFrom"><option value="">the month's usual winds</option><option value="0">north</option><option value="45">north-east</option><option value="90">east</option><option value="135">south-east</option><option value="180">south</option><option value="225">south-west</option><option value="270">west</option><option value="315">north-west</option></select></label>
+        <label class="field" id="calmRow" title="At 1.5 m above the ground" hidden><span>Weak wind is under</span><select id="calm"><option value="1">1 m/s, hardly felt</option><option value="2.2" selected>2.2 m/s, felt on the face</option><option value="3.6">3.6 m/s, leaves move</option></select></label>
+      </div>
+      <div class="row">
+        <label class="field" title="A smaller area shows more detail"><span>Area</span><select id="windArea"><option value="objects">around the objects</option><option value="space" disabled>around the picked space</option><option value="place">50 m around the place</option><option value="all">the whole terrain</option></select></label>
+        <label class="field" title="Fine takes about six times as long"><span>Detail</span><select id="windCells"><option value="1.5e6">quick</option><option value="6e6">fine</option></select></label>
+      </div>
+      <button id="blow">Work out the wind</button>
+      <p class="meta" id="windNote"></p>
+    </div>
+    <div class="legend" id="legend"></div>
+    <p class="meta" id="spaceNote"></p>
+    <p class="meta" id="busy" hidden></p>
+    </div>
+  </details>
+
+  <details class="panel" id="p-place" open>
+    <summary><svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><h2>The chosen place</h2><span class="sec-badge" id="b-place"></span></summary>
+    <div class="sec-body">
+    <p class="meta" id="placeInfo">Click the map to choose a place. The band below shows its year.</p>
+    <p class="meta" id="placeEnergy"></p>
+    <p class="meta" id="placeWind" hidden></p>
+    </div>
+  </details>
+
+  <details class="panel explain" id="p-how" open>
+    <summary><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><h2>How it works</h2></summary>
+    <div class="sec-body">
+    <p class="meta">Every method the tool uses, what it is based on, and how far that source was checked. The same code runs in this page and, as a check, in Python.</p>
+    <dl class="methods">
+      <dt>Sun position</dt>
+      <dd>The sun's height and direction at each moment: the equations of the solar calculator of the US National Oceanic and Atmospheric Administration (NOAA), after Meeus, with NOAA's correction for the bending of light in the air. <i>Check: page and Python agree to 1e-13&deg;.</i></dd>
+      <dt>Clock</dt>
+      <dd>Hours ahead of universal time, without summer time, from a table of the world's land kept in the page. Borders: Natural Earth; clocks: the IANA time zone database. Right for 68 of 71 test places; the three misses lie on a border.</dd>
+      <dt>True north</dt>
+      <dd>The angle between the map's top and true north is worked out from the file's coordinate system; sun and wind are turned by it.</dd>
+      <dt>Shadow of the terrain</dt>
+      <dd>For every cell, the highest angle to the terrain in 72 directions (each cell out to 20 cells, then steps that grow by 8 %). The sun shines where it stands higher, read between the two nearest directions. Open sky: the share of the sky a level place sees past that horizon. <i>Check: a wall of known height and distance.</i></dd>
+      <dt>Mountains around</dt>
+      <dd>Land out to 100 km from the Mapzen Terrain Tiles, in six squares of cells from 6.5 to 208 m, lifted or lowered to fit the terrain. For each direction of the sun, sight lines over it (steps that grow by 1.2 %, the earth's curve less 0.13 of it for the bending of light, a usual value) give the top of their shadow, on 17 &times; 17 places on the graphics card; the chosen place reads its own skyline in 360 directions. <i>Check: skylines of four Norwegian towns within about 0.1&deg; of Kartverket's terrain model; the sun's return to Longyearbyen on 8 March.</i></dd>
+      <dt>Buildings, trees and other objects</dt>
+      <dd>A place has sun when a ray towards the sun meets no triangle: Möller and Trumbore's ray&ndash;triangle test, over a tree of boxes around the triangles.</dd>
+      <dt>Tree crowns</dt>
+      <dd>Speculative: a crown lets 3 % of the direct sun through in leaf and 46 % bare, from the 1.3&ndash;5.3 % and 40.2&ndash;51.9 % Konarska et al. (2014) measured under single street trees in Gothenburg (read in the summary only). Evergreens keep 3 % all year, an assumption.</dd>
+      <dt>Energy</dt>
+      <dd>The cloudless sky after Ineichen and Perez (2002), as the open library pvlib-python gives it (the paper not read); air mass after Kasten and Young (1989); haze by month from the table in the GRASS GIS r.sun manual. <i>Check: within 4 % of six weather stations' clearest days, after the table's row was chosen on them.</i></dd>
+      <dt>Clouds</dt>
+      <dd>Ten years of ERA5, the fifth reanalysis of the European Centre for Medium-Range Weather Forecasts, through Open-Meteo: for each month and hour, the measured mean sun and sky light against the cloudless model's scale its two parts.</dd>
+      <dt>Wind</dt>
+      <dd>A lattice Boltzmann method: the air as particles in 19 directions a cell, with regularised collisions after Latt and Chopard (2006, not read), turbulence by Prandtl's mixing length (0.4 times the distance to the nearest surface, at most 40 m) and rough ground by the logarithmic wind law (roughness 0.03 m, short grass). Trees slow the air by a drag of 0.2 for each m&sup2; of leaf in a m&sup3; (a usual value); their leaf area follows from the light they let through (speculative). Eight directions; the answer is the speed where people sit beside that over open, level ground. The room left around the area is smaller than the guideline of Tominaga et al. (2008) asks.</dd>
+      <dt>Wind in a month</dt>
+      <dd>The usual winds of each month in ERA5, counted by direction and speed, applied to the eight wind maps.</dd>
+      <dt>Ground materials</dt>
+      <dd>For a place from the map: streets, paths, squares and car parks with the surface that OpenStreetMap tells through Overture Maps. Assumed: asphalt for "paved" streets, usual widths where none is told, and asphalt for unnamed ground between dense houses, unless an open aerial photo shows plants there (Tirol, Switzerland, Netherlands). In a check on that ground 107 of 124 points were right; of the gardens 18 of 31 were found, so some still count as asphalt.</dd>
+      <dt>Comfort</dt>
+      <dd>The Universal Thermal Climate Index (UTCI) by its 210-term formula (Bröde et al. 2012), with the coefficients as the open libraries pythermalcomfort and thermofeel print them (the paper not read). Radiant temperature after Di Napoli et al. (2020), with the place's shares of sky and sun and the light thrown back around it; sunlit ground warms after Lindberg et al. (2016) and Loveday et al. (2019); the sky's warmth after Prata (1996, not read).</dd>
+      <dt>Roof forms</dt>
+      <dd>From the surface model: the simplest form that fits a house is taken (flat, one slope, gable or hip along its long axis); a house that none fits keeps its measured heights, with corners added where the roof is furthest from them until none is more than 0.5 m off (greedy insertion after Garland and Heckbert, not read). <i>Check: on two unseen quarters of Lucerne the fitted roofs look cleaner but lie 0.10 to 0.13 m further from the measured ones, with up to a third more wrong shadow.</i></dd>
+    </dl>
+    </div>
+  </details>
+
+  <footer><span>Digital Landscapes &middot; version 0.1.0 &middot; sun position after NOAA</span><span>hours: without clouds; tree crowns by averages</span></footer>
+</aside>
+
+<main id="viewport">
+  <canvas id="map"></canvas>
+  <canvas id="map3d" hidden aria-label="The terrain in 3D. Drag to turn, use the wheel to zoom."></canvas>
+  <div id="viewsw">
+    <button class="toggle on" data-view="plan" title="The terrain from above. The wheel zooms, a drag moves, a click chooses the place, a double-click shows all of it.">Plan</button>
+    <button class="toggle" data-view="3d" title="The terrain as a surface. Drag turns, right drag or Shift + drag moves, the wheel zooms, a click chooses the place, a double-click turns around that spot.">3D</button>
+    <span class="sep"></span>
+    <button id="zIn" title="Closer">+</button>
+    <button id="zOut" title="Further">&minus;</button>
+    <button id="zFit" title="Show the whole terrain">Fit</button>
+    <span class="sep"></span>
+    <button id="fold" title="Fold the menu away, or bring it back (Esc)">&#8863;</button>
+  </div>
+  <div id="band">
+    <div id="readout">&nbsp;</div>
+    <button id="now" title="Set the day and hour to the present moment">Now</button>
+    <div id="calwrap">
+      <canvas id="cal" tabindex="0" aria-label="The chosen place through the year. Click or drag to set the day and hour; arrow keys step."></canvas>
+      <span style="top:25%">18:00</span><span style="top:50%">12:00</span><span style="top:75%">6:00</span>
+    </div>
+    <div id="months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
+  </div>
+  <div id="chooser" hidden>
+    <div class="bar">
+      <input id="placeName" type="search" placeholder="A town, street or park" aria-label="Find a place by name">
+      <button id="findPlace">Find</button>
+      <button id="pickSpace" class="toggle" title="Then click into a park, a square or onto a street: the frame is set around it, wide enough for the shadows">Pick a space</button>
+      <button id="drawFrame" class="toggle" title="Then drag over the area">Draw a frame</button>
+      <button id="takePlace" disabled>Get this place</button>
+      <p class="meta" id="frameNote">Find your site by name, then pick a park, square or street, or draw a frame of up to 3000 m a side. "Close" shows the sample.</p>
+      <button id="leaveMap">Close</button>
+    </div>
+    <div id="world"></div>
+    <span class="credit">&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></span>
+  </div>
+  <a id="brandmark" href="https://digital-landscapes.com" target="_blank" rel="noopener"><img src="static/logo-dl.png" alt=""><span>Digital Landscapes</span></a>
+</main>
+
+<script type="module" src="static/app.js"></script>
+</body>
+</html>

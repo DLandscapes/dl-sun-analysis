@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "DL Sun Analysis"
+message: "If you use this tool in a publication, a project or in teaching, please cite it."
+type: software
+authors:
+  - family-names: Ihle
+    given-names: Marc-Eduard
+    affiliation: "Digital Landscapes"
+abstract: >-
+  A browser tool for the design of outdoor space. A square, street or park is picked on a map; the tool fetches ground, houses and trees
+  from open data and works out shadow, sun hours, energy, wind and the felt temperature (Universal Thermal Climate Index). Methods run in
+  the browser without outside libraries and are checked against a Python reference. Early version: the felt temperature has not been
+  checked by measurement at a real place.
+keywords: [sun hours, solar radiation, shadow, wind, outdoor thermal comfort, UTCI, microclimate, public space, landscape architecture, urban design]
+license: [Apache-2.0, GPL-3.0-or-later]
+version: "0.1.0"
+date-released: "2026-12-26"
+doi: "10.5281/zenodo.25661501"
+repository-code: "https://github.com/DLandscapes/dl-sun-analysis"
